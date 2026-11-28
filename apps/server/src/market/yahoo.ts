@@ -53,6 +53,7 @@ export class YahooProvider implements MarketDataProvider {
     } catch (err) {
       // The quote endpoint needs a cookie/crumb pair; the spark endpoint does
       // not. Fall back so a crumb hiccup never freezes prices.
+      console.warn('[yahoo] quote failed, using spark fallback:', (err as Error).message);
       rows = await this.sparkFallback(symbols);
       if (rows.length === 0) throw err;
     }

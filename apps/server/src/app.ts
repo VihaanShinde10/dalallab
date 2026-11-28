@@ -182,7 +182,8 @@ export async function buildApp(d: AppDeps): Promise<FastifyInstance> {
     if (!isValidKey(key)) throw new EngineError(400, 'Invalid instrument');
     try {
       return { candles: await d.provider.getCandles(key, interval) };
-    } catch {
+    } catch (err) {
+      req.log.warn({ err: (err as Error).message, key, interval }, 'candles upstream failed');
       throw new EngineError(502, 'Chart data is temporarily unavailable');
     }
   });
@@ -192,7 +193,8 @@ export async function buildApp(d: AppDeps): Promise<FastifyInstance> {
     if (!isValidKey(key) || key.startsWith('INDEX:')) throw new EngineError(400, 'Invalid instrument');
     try {
       return { fundamentals: await d.provider.getFundamentals(key) };
-    } catch {
+    } catch (err) {
+      req.log.warn({ err: (err as Error).message, key }, 'fundamentals upstream failed');
       throw new EngineError(502, 'Fundamentals are temporarily unavailable for this stock');
     }
   });
