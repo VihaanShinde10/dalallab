@@ -132,4 +132,14 @@ CREATE TABLE gtts (
 CREATE INDEX gtts_active_idx ON gtts(status) WHERE status = 'ACTIVE';
 `,
   },
+  {
+    version: 2,
+    sql: `
+CREATE TABLE app_secrets (
+  name text PRIMARY KEY,
+  value text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+`,
+  },
 ];

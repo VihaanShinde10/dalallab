@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { buildApp } from './app.ts';
 import { systemClock } from './clock.ts';
 import { config } from './config.ts';
@@ -14,6 +15,7 @@ import { YahooProvider } from './market/yahoo.ts';
 async function main() {
   if (!config.databaseUrl) mkdirSync(config.pgliteDir, { recursive: true });
   const db = await createDb(config.databaseUrl, config.pgliteDir);
+  const jwtSecret = config.jwtSecret ?? (await loadOrCreateSecret(db, 'jwt'));
   const bus = new EventBus();
   const provider = new YahooProvider();
   const hub = new QuoteHub(provider, bus, systemClock);
@@ -35,7 +37,7 @@ async function main() {
     provider,
     symbols,
     ipos,
-    jwtSecret: config.jwtSecret,
+    jwtSecret,
     secureCookies: config.isProd,
     allowedOrigins: config.allowedOrigins,
     webDist: config.webDist,
@@ -53,6 +55,17 @@ async function main() {
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
+}
+
+/**
+ * Signing secret generated on first boot and stored in the database, so it
+ * survives restarts and is shared by every instance without being copied
+ * through deploy tooling. ON CONFLICT makes concurrent first boots safe.
+ */
+async function loadOrCreateSecret(db: Awaited<ReturnType<typeof createDb>>, name: string): Promise<string> {
+  await db.q(`INSERT INTO app_secrets(name, value) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING`, [name, randomBytes(48).toString('hex')]);
+  const [row] = await db.q<{ value: string }>(`SELECT value FROM app_secrets WHERE name = $1`, [name]);
+  return row.value;
 }
 
 main().catch((err) => {
