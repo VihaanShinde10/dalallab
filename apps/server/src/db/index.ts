@@ -56,7 +56,7 @@ export async function createDb(databaseUrl: string | undefined, pgliteDir?: stri
   let db: Db;
   if (databaseUrl) {
     const sql = postgres(databaseUrl, {
-      max: 10,
+      max: Number(process.env.DB_POOL_MAX ?? 5), // session pooler: keep it small on free tiers
       idle_timeout: 30,
       ssl: /sslmode=require|neon\.tech|supabase/.test(databaseUrl) ? 'require' : undefined,
       onnotice: () => {},
