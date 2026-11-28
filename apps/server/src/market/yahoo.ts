@@ -43,19 +43,39 @@ export class YahooProvider implements MarketDataProvider {
   private candleCache = new TtlCache<Candle[]>(300);
   private fundCache = new TtlCache<Fundamentals>(300);
   private searchCache = new TtlCache<Instrument[]>(500);
+  /**
+   * Circuit breaker for Yahoo's cookie+crumb handshake. Cloud IPs often get
+   * HTTP 429 on it; once that happens we stop trying for a while and use the
+   * crumb-free endpoints directly instead of hammering a failing dependency.
+   */
+  private crumbBrokenUntil = 0;
+  private crumbOk() {
+    return Date.now() > this.crumbBrokenUntil;
+  }
+  private tripCrumb(err: unknown) {
+    const msg = (err as Error)?.message ?? '';
+    if (/crumb|cookie|429|Too Many|Unauthorized|401/i.test(msg)) this.crumbBrokenUntil = Date.now() + 10 * 60_000;
+  }
 
   async getQuotes(keys: InstrumentKey[]): Promise<Quote[]> {
     if (keys.length === 0) return [];
     const symbols = keys.map(toYahoo);
-    let rows: any[];
-    try {
-      rows = await this.yf.quote(symbols, { return: 'array' }, NO_VALIDATE);
-    } catch (err) {
+    let rows: any[] = [];
+    let lastErr: unknown = null;
+    if (this.crumbOk()) {
+      try {
+        rows = await this.yf.quote(symbols, { return: 'array' }, NO_VALIDATE);
+      } catch (err) {
+        lastErr = err;
+        this.tripCrumb(err);
+        console.warn('[yahoo] quote failed, using spark fallback:', (err as Error).message);
+      }
+    }
+    if (rows.length === 0) {
       // The quote endpoint needs a cookie/crumb pair; the spark endpoint does
-      // not. Fall back so a crumb hiccup never freezes prices.
-      console.warn('[yahoo] quote failed, using spark fallback:', (err as Error).message);
+      // not. Fall back so a crumb problem never freezes prices.
       rows = await this.sparkFallback(symbols);
-      if (rows.length === 0) throw err;
+      if (rows.length === 0 && lastErr) throw lastErr;
     }
     const out: Quote[] = [];
     for (const r of rows) {
@@ -159,6 +179,20 @@ export class YahooProvider implements MarketDataProvider {
 
   getFundamentals(key: InstrumentKey): Promise<Fundamentals> {
     return this.fundCache.get(key, 6 * 3_600_000, async () => {
+      if (this.crumbOk()) {
+        try {
+          return await this.fundamentalsFromSummary(key);
+        } catch (err) {
+          this.tripCrumb(err);
+          console.warn('[yahoo] quoteSummary failed, using timeseries fallback:', (err as Error).message);
+        }
+      }
+      return this.fundamentalsFromTimeseries(key);
+    });
+  }
+
+  private async fundamentalsFromSummary(key: InstrumentKey): Promise<Fundamentals> {
+    {
       const s: any = await this.yf.quoteSummary(
         toYahoo(key),
         { modules: ['price', 'summaryDetail', 'defaultKeyStatistics', 'financialData', 'assetProfile', 'earnings', 'recommendationTrend'] },
@@ -217,6 +251,104 @@ export class YahooProvider implements MarketDataProvider {
           earnings: opt(raw(y.earnings)) ?? null,
         })),
       };
-    });
+    }
+  }
+
+  /** Crumb-free fundamentals: Yahoo's fundamentals-timeseries + search endpoints. */
+  private async fundamentalsFromTimeseries(key: InstrumentKey): Promise<Fundamentals> {
+    const ysym = toYahoo(key);
+    const { symbol } = parseKey(key);
+    const types = [
+      'trailingMarketCap', 'trailingPeRatio', 'trailingPbRatio', 'trailingForwardPeRatio',
+      'quarterlyTotalRevenue', 'quarterlyNetIncome', 'quarterlyDilutedEPS',
+      'annualTotalRevenue', 'annualNetIncome', 'annualStockholdersEquity', 'annualTotalDebt',
+      'annualDilutedEPS', 'annualOrdinarySharesNumber', 'annualOperatingIncome', 'annualCashAndCashEquivalents',
+      'annualFreeCashFlow', 'annualCurrentAssets', 'annualCurrentLiabilities',
+    ];
+    const now = Math.floor(Date.now() / 1000);
+    const url = `https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(ysym)}?symbol=${encodeURIComponent(ysym)}&type=${types.join(',')}&period1=${now - 6 * 365 * 86400}&period2=${now}`;
+    const [tsRes, searchRes] = await Promise.all([
+      fetch(url, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(12_000) }),
+      fetch(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(ysym)}&quotesCount=1&newsCount=0`, {
+        headers: { 'user-agent': 'Mozilla/5.0' },
+        signal: AbortSignal.timeout(8_000),
+      }).catch(() => null),
+    ]);
+    if (!tsRes.ok) throw new Error(`timeseries responded ${tsRes.status}`);
+    const json: any = await tsRes.json();
+    const series = new Map<string, { date: string; value: number }[]>();
+    for (const r of json?.timeseries?.result ?? []) {
+      const t = r?.meta?.type?.[0];
+      if (!t) continue;
+      const pts = (r[t] ?? [])
+        .filter((x: any) => x && typeof x?.reportedValue?.raw === 'number')
+        .map((x: any) => ({ date: String(x.asOfDate), value: x.reportedValue.raw as number }))
+        .sort((a: any, b: any) => a.date.localeCompare(b.date));
+      series.set(t, pts);
+    }
+    const last = (t: string) => series.get(t)?.at(-1)?.value;
+    const at = (t: string, i: number) => {
+      const s = series.get(t) ?? [];
+      return s[s.length + i]?.value; // i is negative
+    };
+    const div = (a?: number, b?: number) => (a !== undefined && b ? a / b : undefined);
+    const yoy = (t: string) => {
+      const cur = at(t, -1);
+      const prev = at(t, -5);
+      return cur !== undefined && prev ? (cur - prev) / Math.abs(prev) : undefined;
+    };
+    const sumLast4 = (t: string) => {
+      const s = series.get(t) ?? [];
+      return s.length >= 4 ? s.slice(-4).reduce((a, x) => a + x.value, 0) : undefined;
+    };
+    const merge = (rev: string, inc: string, label: (d: string) => string) => {
+      const dates = [...new Set([...(series.get(rev) ?? []), ...(series.get(inc) ?? [])].map((p) => p.date))].sort();
+      return dates.map((d) => ({
+        period: label(d),
+        revenue: series.get(rev)?.find((p) => p.date === d)?.value ?? null,
+        earnings: series.get(inc)?.find((p) => p.date === d)?.value ?? null,
+      }));
+    };
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const qLabel = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]} '${d.slice(2, 4)}`;
+    const fyLabel = (d: string) => `FY${d.slice(2, 4)}`;
+    const equity = last('annualStockholdersEquity');
+    const netIncome = last('annualNetIncome');
+    const revenue = last('annualTotalRevenue');
+    const debt = last('annualTotalDebt');
+    const shares = last('annualOrdinarySharesNumber');
+    let meta: any = null;
+    try {
+      meta = searchRes && searchRes.ok ? ((await searchRes.json()) as any)?.quotes?.[0] : null;
+    } catch {
+      meta = null;
+    }
+    const fwdDate = series.get('trailingForwardPeRatio')?.at(-1)?.date ?? '';
+    const fresh = (d: string) => d && Date.now() - new Date(d).getTime() < 400 * 86_400_000;
+    return {
+      symbol,
+      name: meta?.longname ?? meta?.shortname ?? symbol,
+      sector: meta?.sectorDisp ?? meta?.sector,
+      industry: meta?.industryDisp ?? meta?.industry,
+      marketCap: last('trailingMarketCap'),
+      pe: last('trailingPeRatio'),
+      forwardPe: fresh(fwdDate) ? last('trailingForwardPeRatio') : undefined,
+      pb: last('trailingPbRatio'),
+      eps: sumLast4('quarterlyDilutedEPS') ?? last('annualDilutedEPS'),
+      bookValue: div(equity, shares),
+      roe: div(netIncome, equity),
+      debtToEquity: equity && debt !== undefined ? (debt / equity) * 100 : undefined,
+      profitMargin: div(netIncome, revenue),
+      operatingMargin: div(last('annualOperatingIncome'), revenue),
+      revenueGrowth: yoy('quarterlyTotalRevenue'),
+      earningsGrowth: yoy('quarterlyNetIncome'),
+      currentRatio: div(last('annualCurrentAssets'), last('annualCurrentLiabilities')),
+      totalRevenue: sumLast4('quarterlyTotalRevenue') ?? revenue,
+      totalDebt: debt,
+      totalCash: last('annualCashAndCashEquivalents'),
+      freeCashflow: last('annualFreeCashFlow'),
+      quarterly: merge('quarterlyTotalRevenue', 'quarterlyNetIncome', qLabel).slice(-5),
+      yearly: merge('annualTotalRevenue', 'annualNetIncome', fyLabel).slice(-4),
+    };
   }
 }
