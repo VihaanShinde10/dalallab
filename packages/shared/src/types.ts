@@ -260,3 +260,14 @@ export type ClientMessage =
   | { type: 'subscribe'; keys: InstrumentKey[] }
   | { type: 'unsubscribe'; keys: InstrumentKey[] }
   | { type: 'ping' };
+
+export interface NewsItem {
+  id: string;
+  title: string;
+  url: string;
+  source: string;
+  publishedAt: string; // ISO
+  summary?: string;
+  /** Stocks this item was fetched for (on the "My stocks" feed). */
+  symbols?: string[];
+}

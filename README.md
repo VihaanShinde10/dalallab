@@ -21,6 +21,7 @@ Practise trading Indian equities with **₹10,00,000 of virtual money per accoun
 | **Charts** | Candles, bars, line and area · 1m to 1M timeframes · SMA, EMA, Bollinger, VWAP, Supertrend, RSI, MACD · your trades shown as markers and your open orders as price lines |
 | **Drawing tools** | Trend line, ray, horizontal and vertical lines, parallel channel, rectangle, Fibonacci retracement, price/percent measure, text notes · select, drag, recolour, delete, undo · magnet snaps to candle OHLC · saved per stock and anchored to time/price, so they survive zoom and timeframe changes · Alt+T/R/H/V/C/B/F/M/N shortcuts |
 | **Fundamentals** | Market cap, P/E, P/B, ROE, D/E, margins, growth, quarterly and yearly financials, shareholding, analyst consensus, company profile |
+| **News** | Market headlines (Economic Times, Mint) · latest news on every stock page · a "My stocks" feed covering all holdings and watchlists, tagged by stock · relevance filtering removes loose matches, quote pages and social posts · headlines link to the original publisher |
 | **IPOs** | Ongoing, upcoming, closed and listed issues (needs an Upstox API token, see below) |
 | **UX** | Dark and light themes, keyboard shortcuts (`/` search, `B`/`S` on a hovered row, `Enter`/`Esc` in the order window), draggable order window, drag-to-reorder watchlists, mobile layout |
 
@@ -109,6 +110,7 @@ apps/web          React UI
 
 - **Prices, charts and fundamentals** come from Yahoo Finance's public endpoints, polled every 2 seconds during market hours. They are near-real-time, not exchange tick-by-tick. Truly real-time NSE/BSE data needs a paid licence; plug a licensed feed into `MarketDataProvider` to get it.
 - **Market depth (bid/ask ladder)** isn't available from free sources, so orders fill at the last traded price, and limit orders fill at LTP when it is at or better than your limit. Orders fill completely (no partial fills).
+- **News** comes from publisher RSS feeds and Google News search. Only headlines, publisher summaries and links are shown, never article text. Publishers that reject identified (non-browser) clients are left out rather than worked around.
 - **IPOs:** NSE's IPO endpoints sit behind bot protection and are deliberately not scraped. The IPO page uses Upstox's official IPO API. Set `UPSTOX_ACCESS_TOKEN` to enable it.
 - **Holidays:** the 2026 NSE calendar is built in. Add future years with `EXTRA_HOLIDAYS`.
 - F&O (futures and options) is not simulated yet.
@@ -131,10 +133,11 @@ For UI development with hot reload, run the server (`npm run dev -w @dl/server`)
 npm test
 ```
 
-There are 149 regression tests:
+There are 206 regression tests:
 - **Domain maths:** charges, average-cost P&L (including a 200-run randomised property test), market calendar, indicators against textbook values, and validation.
 - **Engine:** run against a real Postgres (PGlite) with a pinned clock and a scripted price feed. Covers every order type, margin and leverage, concurrency, idempotency, GTT, AMO, square-off, expiry, downtime catch-up and T1 settlement.
 - **HTTP API and WebSocket:** auth, CSRF, validation, ownership, watchlists, streaming and private events.
+- **News:** feed parsing (RSS/Atom, CDATA, entities), sanitising hostile feeds (script and `javascript:` links), de-duplication, relevance and source filters, rate-limit backoff and partial-outage resilience.
 - **Chart drawings:** time-to-bar mapping (including gaps and future space), fractional bar positions, hit-testing, Fibonacci levels, the measure tool and magnet snapping.
 
 ## Deploying

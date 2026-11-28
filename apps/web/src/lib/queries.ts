@@ -10,6 +10,7 @@ import type {
   Holding,
   Instrument,
   Ipo,
+  NewsItem,
   LedgerEntry,
   MarketStatus,
   ModifyOrderInput,
@@ -218,3 +219,22 @@ export function useWatchlistMutations() {
   });
   return { add, remove, reorder, rename };
 }
+
+export const useMarketNews = () =>
+  useQuery({ queryKey: ['news', 'market'], queryFn: async () => (await api<{ items: NewsItem[] }>('/api/news/market')).items, staleTime: 5 * 60_000, refetchInterval: 5 * 60_000 });
+
+export const useStockNews = (key: string) =>
+  useQuery({
+    queryKey: ['news', 'stock', key],
+    queryFn: async () => (await api<{ items: NewsItem[] }>(`/api/news/stock?key=${encodeURIComponent(key)}`)).items,
+    staleTime: 10 * 60_000,
+  });
+
+export const useMyNews = (enabled = true) =>
+  useQuery({
+    queryKey: ['news', 'mine'],
+    queryFn: () => api<{ items: NewsItem[]; symbols: string[] }>('/api/news/mine'),
+    staleTime: 10 * 60_000,
+    refetchInterval: 10 * 60_000,
+    enabled,
+  });

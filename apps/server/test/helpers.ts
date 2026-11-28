@@ -5,6 +5,7 @@ import { createDb, type Db } from '../src/db/index.ts';
 import { TradingEngine } from '../src/engine/engine.ts';
 import { EventBus } from '../src/events.ts';
 import { IpoService } from '../src/market/ipo.ts';
+import { NewsService } from '../src/market/news.ts';
 import type { MarketDataProvider } from '../src/market/provider.ts';
 import { QuoteHub } from '../src/market/quoteHub.ts';
 import { SymbolMaster } from '../src/market/symbols.ts';
@@ -83,9 +84,20 @@ export async function setup(at: Date = mon(10)) {
   const order = (userId: string, o: Record<string, unknown>, opts = {}) =>
     engine.placeOrder(userId, { symbol: 'RELIANCE', exchange: 'NSE', product: 'CNC', orderType: 'MARKET', side: 'BUY', qty: 1, ...o }, opts).then((r) => r.order);
 
+  /** Canned RSS so API tests never touch the network. */
+  const rss = (title: string, link: string, date = 'Sat, 28 Nov 2026 10:00:00 +0530') =>
+    `<rss><channel><item><title><![CDATA[${title}]]></title><link>${link}</link><pubDate>${date}</pubDate><description>Summary of ${title}</description></item></channel></rss>`;
+  const fakeFetch = (async (url: string) => {
+    const u = String(url);
+    const body = u.includes('news.google.com')
+      ? `<rss><channel><item><title>${decodeURIComponent(u).includes('Tata') ? 'TCS wins deal' : 'Reliance news'} - Mint</title><link>https://example.com/${u.length}</link><pubDate>Sat, 28 Nov 2026 09:00:00 GMT</pubDate><source url="https://livemint.com">Mint</source></item></channel></rss>`
+      : rss(`Market wrap from ${new URL(u).hostname}`, `https://${new URL(u).hostname}/a`);
+    return new Response(body, { status: 200, headers: { 'content-type': 'application/xml' } });
+  }) as unknown as typeof fetch;
+
   const appFor = () =>
     buildApp({
-      db, bus, clock, hub, engine, provider, symbols: new SymbolMaster(provider), ipos: new IpoService(undefined),
+      db, bus, clock, hub, engine, provider, symbols: new SymbolMaster(provider), ipos: new IpoService(undefined), news: new NewsService(fakeFetch),
       jwtSecret: 'test-secret-test-secret-test-secret', secureCookies: false,
     });
 

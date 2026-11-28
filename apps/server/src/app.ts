@@ -24,6 +24,7 @@ import type { Db } from './db/index.ts';
 import { EngineError, TradingEngine } from './engine/engine.ts';
 import type { EventBus } from './events.ts';
 import type { IpoService } from './market/ipo.ts';
+import type { NewsService } from './market/news.ts';
 import type { MarketDataProvider } from './market/provider.ts';
 import type { QuoteHub } from './market/quoteHub.ts';
 import type { SymbolMaster } from './market/symbols.ts';
@@ -37,6 +38,7 @@ export interface AppDeps {
   provider: MarketDataProvider;
   symbols: SymbolMaster;
   ipos: IpoService;
+  news: NewsService;
   jwtSecret: string;
   secureCookies: boolean;
   allowedOrigins?: string[];
@@ -219,6 +221,40 @@ export async function buildApp(d: AppDeps): Promise<FastifyInstance> {
     } catch (err) {
       throw new EngineError(502, `IPO data source unavailable: ${(err as Error).message}`);
     }
+  });
+
+  // ───────────── news ─────────────
+  app.get('/api/news/market', async (req) => {
+    try {
+      return { items: await d.news.market() };
+    } catch (err) {
+      req.log.warn({ err: (err as Error).message }, 'market news failed');
+      throw new EngineError(502, 'News is temporarily unavailable');
+    }
+  });
+
+  app.get('/api/news/stock', async (req) => {
+    const { key } = parse(z.object({ key: z.string() }), req.query);
+    if (!isValidKey(key) || key.startsWith('INDEX:')) throw new EngineError(400, 'Invalid instrument');
+    const symbol = key.slice(key.indexOf(':') + 1);
+    try {
+      return { items: await d.news.forStock(symbol, d.symbols.name(symbol)) };
+    } catch (err) {
+      req.log.warn({ err: (err as Error).message, key }, 'stock news failed');
+      throw new EngineError(502, 'News is temporarily unavailable for this stock');
+    }
+  });
+
+  app.get('/api/news/mine', { preHandler: requireUser }, async (req) => {
+    const rows = await d.db.q<{ symbol: string }>(
+      `SELECT symbol FROM holdings WHERE user_id = $1 AND qty > 0
+       UNION
+       SELECT i.symbol FROM watchlist_items i JOIN watchlists w ON w.id = i.watchlist_id WHERE w.user_id = $1`,
+      [req.userId],
+    );
+    const symbols = [...new Set(rows.map((r) => r.symbol))].slice(0, 20);
+    const items = await d.news.forMany(symbols.map((symbol) => ({ symbol, name: d.symbols.name(symbol) })));
+    return { items, symbols };
   });
 
   // ───────────── trading (authenticated) ─────────────

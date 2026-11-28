@@ -38,6 +38,7 @@ const FundsPage = lazyPage(() => import('./pages/FundsPage'));
 const ChartPage = lazyPage(() => import('./pages/ChartPage'));
 const StockPage = lazyPage(() => import('./pages/StockPage'));
 const IpoPage = lazyPage(() => import('./pages/IpoPage'));
+const NewsPage = lazyPage(() => import('./pages/NewsPage'));
 
 function LiveEvents() {
   const qc = useQueryClient();
@@ -99,6 +100,7 @@ export default function App() {
                 <Route path="positions" element={<PositionsPage />} />
                 <Route path="funds" element={<FundsPage />} />
                 <Route path="ipo" element={<IpoPage />} />
+                <Route path="news" element={<NewsPage />} />
                 <Route path="chart/:exchange/:symbol" element={<ChartPage />} />
                 <Route path="stock/:exchange/:symbol" element={<StockPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

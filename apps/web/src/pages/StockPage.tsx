@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { BarChart3, Bell, ExternalLink, Plus } from 'lucide-react';
 import { formatCompactINR, formatINR, isValidKey, makeKey, type Exchange, type Fundamentals } from '@dl/shared';
-import { useFundamentals, useWatchlistMutations, useWatchlists } from '../lib/queries';
+import { useFundamentals, useStockNews, useWatchlistMutations, useWatchlists } from '../lib/queries';
+import { NewsList } from '../components/NewsList';
 import { useQuote } from '../hooks/useQuote';
 import { useUi } from '../stores/ui';
 import { TradingChart } from '../components/TradingChart';
@@ -21,6 +22,7 @@ export default function StockPage() {
   const valid = isValidKey(key) && ex !== ('INDEX' as Exchange);
   const q = useQuote(valid ? key : null);
   const f = useFundamentals(key);
+  const news = useStockNews(key);
   const { openTicket, openGtt, toast } = useUi();
   const lists = useWatchlists();
   const { add } = useWatchlistMutations();
@@ -87,6 +89,12 @@ export default function StockPage() {
           </div>
         </Card>
       )}
+
+      <Card title={`Latest news · ${sym}`}>
+        <div className="px-5 pb-1">
+          <NewsList items={news.data?.slice(0, 8)} loading={news.isLoading} error={news.error} emptyText={`No news about ${sym} in the last two weeks.`} />
+        </div>
+      </Card>
 
       {f.isLoading ? (
         <div className="flex justify-center py-10">

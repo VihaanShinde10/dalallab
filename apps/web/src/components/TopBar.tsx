@@ -16,6 +16,7 @@ export const NAV = [
   { to: '/holdings', label: 'Holdings' },
   { to: '/positions', label: 'Positions' },
   { to: '/funds', label: 'Funds' },
+  { to: '/news', label: 'News' },
   { to: '/ipo', label: 'IPO' },
 ];
 

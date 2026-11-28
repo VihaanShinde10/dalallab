@@ -7,6 +7,7 @@ import { createDb } from './db/index.ts';
 import { TradingEngine } from './engine/engine.ts';
 import { EventBus } from './events.ts';
 import { IpoService } from './market/ipo.ts';
+import { NewsService } from './market/news.ts';
 import { QuoteHub } from './market/quoteHub.ts';
 import { SymbolMaster } from './market/symbols.ts';
 import { YahooProvider } from './market/yahoo.ts';
@@ -22,6 +23,11 @@ async function main() {
   const engine = new TradingEngine(db, hub, bus, systemClock);
   const symbols = new SymbolMaster(provider);
   const ipos = new IpoService(config.upstoxToken);
+  const news = new NewsService();
+  // Keep market headlines warm so the first visitor never waits on publishers.
+  const warmNews = () => void news.market().catch(() => {});
+  warmNews();
+  setInterval(warmNews, 4 * 60_000).unref();
 
   await engine.init();
   void symbols.load();
@@ -37,6 +43,7 @@ async function main() {
     provider,
     symbols,
     ipos,
+    news,
     jwtSecret,
     secureCookies: config.isProd,
     allowedOrigins: config.allowedOrigins,

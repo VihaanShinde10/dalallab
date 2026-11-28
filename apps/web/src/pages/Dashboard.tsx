@@ -1,7 +1,8 @@
 import { Link, useNavigate } from 'react-router';
 import { Briefcase, PieChart, TrendingDown, TrendingUp, Activity } from 'lucide-react';
 import { formatCompactINR, formatINR, INDICES, makeKey, type Quote } from '@dl/shared';
-import { useFunds, useHoldings, useMe, useMovers } from '../lib/queries';
+import { useFunds, useHoldings, useMarketNews, useMe, useMovers } from '../lib/queries';
+import { NewsList } from '../components/NewsList';
 import { useQuotes } from '../hooks/useQuote';
 import { useUi } from '../stores/ui';
 import { Card, Change, cx, Empty, Price, Spinner, Stat, toneOf } from '../components/ui';
@@ -11,6 +12,7 @@ export default function Dashboard() {
   const funds = useFunds();
   const holdings = useHoldings();
   const movers = useMovers();
+  const news = useMarketNews();
   const hKeys = (holdings.data ?? []).map((h) => makeKey('NSE', h.symbol));
   const hq = useQuotes(hKeys);
   const idx = useQuotes(INDICES.map((i) => makeKey('INDEX', i.name)));
@@ -86,6 +88,12 @@ export default function Dashboard() {
         <MoverList title="Top losers" icon={<TrendingDown className="size-4 text-down" />} rows={movers.data?.losers} loading={movers.isLoading} />
         <MoverList title="Most active (value)" icon={<Activity className="size-4 text-accent" />} rows={movers.data?.active} loading={movers.isLoading} />
       </div>
+
+      <Card title="Market news" action={<Link to="/news" className="text-xs font-medium text-accent hover:underline">All news</Link>}>
+        <div className="px-5 pb-1">
+          <NewsList items={news.data?.slice(0, 6)} loading={news.isLoading} error={news.error} dense />
+        </div>
+      </Card>
 
       {movers.data && movers.data.breadth.total > 0 && (
         <Card title={<span className="flex items-center gap-2"><PieChart className="size-3.5" /> Market breadth · NIFTY 50</span>}>
