@@ -22,6 +22,7 @@ import { useCandles, useOrders, useTrades } from '../lib/queries';
 import { useQuote } from '../hooks/useQuote';
 import { useUi } from '../stores/ui';
 import { cx, Spinner } from './ui';
+import { DrawingOverlayUi, DrawingToolbar, useChartDrawings } from './drawing/useChartDrawings';
 
 const IST = 19_800; // lightweight-charts renders UTC; shift so axes read in IST.
 const INTERVALS: { id: ChartInterval; label: string; sec: number }[] = [
@@ -82,6 +83,9 @@ export function TradingChart({ instrumentKey, symbol, compact = false }: { instr
   }, [interval, type, ind, compact]);
 
   const [version, setVersion] = useState(0);
+  const area = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const draw = useChartDrawings({ instrumentKey, enabled: !compact, chartRef: chart, seriesRef: main, candles, version, areaRef: area, canvasRef });
   const savedRange = useRef<{ key: string; range: { from: number; to: number } } | null>(null);
 
   // Build the chart. Rebuilding the whole instance when the configuration
@@ -350,7 +354,9 @@ export function TradingChart({ instrumentKey, symbol, compact = false }: { instr
           </div>
         </div>
       )}
-      <div className="relative min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1">
+        {!compact && <DrawingToolbar api={draw} />}
+      <div ref={area} className="relative min-h-0 min-w-0 flex-1 touch-none">
         {shown && !compact && (
           <div className="pointer-events-none absolute left-3 top-2 z-10 flex gap-3 text-[11.5px] num">
             {(['open', 'high', 'low', 'close'] as const).map((k) => (
@@ -361,12 +367,15 @@ export function TradingChart({ instrumentKey, symbol, compact = false }: { instr
           </div>
         )}
         <div ref={host} className="absolute inset-0" />
+        {!compact && <canvas ref={canvasRef} className="pointer-events-none absolute left-0 top-0 z-10" aria-hidden />}
+        {!compact && <DrawingOverlayUi api={draw} />}
         {(isLoading || isError) && (
           <div className="absolute inset-0 grid place-items-center">
             {isLoading ? <Spinner /> : <span className="text-sm text-ink-3">Chart data is unavailable right now.</span>}
           </div>
         )}
         {candles && candles.length === 0 && <div className="absolute inset-0 grid place-items-center text-sm text-ink-3">No data for this timeframe.</div>}
+      </div>
       </div>
     </div>
   );

@@ -19,6 +19,7 @@ Practise trading Indian equities with **₹10,00,000 of virtual money per accoun
 | **Portfolio** | Holdings (T1 tracking, P&L, day change), positions (MTM), funds (margin breakdown), full ledger statement, tradebook with per-trade charges |
 | **Charges** | STT, exchange transaction charges, SEBI fee, stamp duty, GST, DP charges and intraday brokerage, itemised per trade |
 | **Charts** | Candles, bars, line and area · 1m to 1M timeframes · SMA, EMA, Bollinger, VWAP, Supertrend, RSI, MACD · your trades shown as markers and your open orders as price lines |
+| **Drawing tools** | Trend line, ray, horizontal and vertical lines, parallel channel, rectangle, Fibonacci retracement, price/percent measure, text notes · select, drag, recolour, delete, undo · magnet snaps to candle OHLC · saved per stock and anchored to time/price, so they survive zoom and timeframe changes · Alt+T/R/H/V/C/B/F/M/N shortcuts |
 | **Fundamentals** | Market cap, P/E, P/B, ROE, D/E, margins, growth, quarterly and yearly financials, shareholding, analyst consensus, company profile |
 | **IPOs** | Ongoing, upcoming, closed and listed issues (needs an Upstox API token, see below) |
 | **UX** | Dark and light themes, keyboard shortcuts (`/` search, `B`/`S` on a hovered row, `Enter`/`Esc` in the order window), draggable order window, drag-to-reorder watchlists, mobile layout |
@@ -130,10 +131,11 @@ For UI development with hot reload, run the server (`npm run dev -w @dl/server`)
 npm test
 ```
 
-There are 128 regression tests:
+There are 149 regression tests:
 - **Domain maths:** charges, average-cost P&L (including a 200-run randomised property test), market calendar, indicators against textbook values, and validation.
 - **Engine:** run against a real Postgres (PGlite) with a pinned clock and a scripted price feed. Covers every order type, margin and leverage, concurrency, idempotency, GTT, AMO, square-off, expiry, downtime catch-up and T1 settlement.
 - **HTTP API and WebSocket:** auth, CSRF, validation, ownership, watchlists, streaming and private events.
+- **Chart drawings:** time-to-bar mapping (including gaps and future space), fractional bar positions, hit-testing, Fibonacci levels, the measure tool and magnet snapping.
 
 ## Deploying
 
