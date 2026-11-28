@@ -1,5 +1,7 @@
 # DalalLab: paper trading for NSE & BSE
 
+**Live:** https://dalallab.onrender.com (free tier: the first visit after ~15 idle minutes takes ~50 s to wake)
+
 Practise trading Indian equities with **₹10,00,000 of virtual money per account**. It uses live market prices, a real order lifecycle (market, limit, SL and SL-M orders; CNC and MIS products; AMO, IOC and GTT) and the same charges a discount broker would deduct.
 
 > Built for learning. No real money, orders or securities are involved. Nothing here is investment advice.
@@ -135,4 +137,9 @@ There are 128 regression tests:
 
 ## Deploying
 
-`render.yaml` deploys the whole app as one web service. Provide `DATABASE_URL` (for example a free Neon Postgres) and Render generates `JWT_SECRET`. A `Dockerfile` is included for any other container host.
+Production runs as **one Render web service** (API + WebSocket + static UI on one origin, Singapore) backed by **Supabase Postgres** (Singapore):
+
+- The app connects through Supabase's IPv4 session pooler as a dedicated least-privilege role (`dalallab_app`). Its tables live in a private `dalallab` schema that Supabase's auto-generated REST API cannot see.
+- The session-signing secret is generated on first boot and stored in the database (`app_secrets`), so no secret is copied through deploy tooling. `JWT_SECRET` overrides it if set.
+- Every push to `main` auto-deploys. `render.yaml` describes the same setup as a Blueprint, and a `Dockerfile` is included for any other container host.
+- Yahoo rate-limits its cookie/crumb handshake from cloud IPs, so the provider has a circuit breaker and crumb-free fallbacks for quotes (spark) and fundamentals (fundamentals-timeseries).
