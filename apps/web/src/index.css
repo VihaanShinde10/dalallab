@@ -1,0 +1,73 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens. Semantic names, so components never hard-code a palette. */
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-bg: #f6f7f9;
+  --color-panel: #ffffff;
+  --color-panel-2: #f9fafb;
+  --color-line: #e7e9ee;
+  --color-ink: #12151c;
+  --color-ink-2: #4b5262;
+  --color-ink-3: #8a91a1;
+  --color-accent: #4f46e5;
+  --color-accent-soft: #eef0ff;
+  --color-buy: #2563eb;
+  --color-buy-soft: #eaf1ff;
+  --color-sell: #ea580c;
+  --color-sell-soft: #fff1e8;
+  --color-up: #0f9d58;
+  --color-down: #e03b3b;
+  --color-up-soft: #e7f6ee;
+  --color-down-soft: #fdecec;
+  --color-warn: #b7791f;
+  --shadow-pop: 0 10px 30px -10px rgb(15 20 40 / 0.25), 0 2px 6px -2px rgb(15 20 40 / 0.08);
+}
+
+.dark {
+  --color-bg: #0b0d12;
+  --color-panel: #12151c;
+  --color-panel-2: #171b24;
+  --color-line: #232836;
+  --color-ink: #e9ecf2;
+  --color-ink-2: #a7aebe;
+  --color-ink-3: #6b7385;
+  --color-accent: #818cf8;
+  --color-accent-soft: #1d2040;
+  --color-buy: #5b8def;
+  --color-buy-soft: #16213a;
+  --color-sell: #f97a3a;
+  --color-sell-soft: #2c1a10;
+  --color-up: #34c77b;
+  --color-down: #f26464;
+  --color-up-soft: #10261b;
+  --color-down-soft: #2c1414;
+  --shadow-pop: 0 14px 40px -12px rgb(0 0 0 / 0.7), 0 2px 8px -2px rgb(0 0 0 / 0.4);
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-bg text-ink font-sans antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+}
+.num { font-variant-numeric: tabular-nums; }
+::selection { background: color-mix(in srgb, var(--color-accent) 25%, transparent); }
+
+/* Thin, quiet scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+
+@keyframes flash-up { from { background: color-mix(in srgb, var(--color-up) 22%, transparent); } to { background: transparent; } }
+@keyframes flash-down { from { background: color-mix(in srgb, var(--color-down) 22%, transparent); } to { background: transparent; } }
+.flash-up { animation: flash-up 0.9s ease-out; }
+.flash-down { animation: flash-down 0.9s ease-out; }
+
+@keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+.pop-in { animation: pop-in 0.16s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .flash-up, .flash-down, .pop-in { animation: none; }
+}
+
+input[type='number']::-webkit-inner-spin-button { opacity: 0.4; }

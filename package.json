@@ -1,0 +1,22 @@
+{
+  "name": "dalal-lab",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @dl/server & npm run dev -w @dl/web",
+    "build": "npm run build -w @dl/shared && npm run build -w @dl/web && npm run build -w @dl/server",
+    "start": "npm run start -w @dl/server",
+    "test": "vitest run",
+    "typecheck": "tsc -b"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

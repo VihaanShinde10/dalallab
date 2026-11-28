@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dalallab",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["tsx", "apps/server/src/index.ts"],
+      "port": 8787
+    }
+  ]
+}
